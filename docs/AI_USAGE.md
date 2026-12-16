@@ -21,8 +21,8 @@
 | 단계 | 커밋 | 작성한 파일·기능 | 확인 명령·결과 |
 |---|---|---|---|
 | P0 | 3247d94 | package.json·의존성(express5, mysql2, jsonwebtoken, bcryptjs), docker-compose.yml(db), docker-compose.dev.yml, .env.example, SPEC §14 환경변수 전달 문구 | `docker compose up -d db` → healthy, 앱 계정으로 mysql 접속 OK(8.4.13), root로 pcbuild_test 생성 확인 |
-| P1 | (커밋 후 기입) | schema.sql, config/errors/validate/auth/db/repository/app/server.js, seed-parts.js(부품 38건), scripts/reset-db.js, tests/helpers.js, tests/api.test.js(H1·A1~A5·P1~P3·P3b). 사람이 확인할 점: 시드 부품 스펙 값의 현실성, 개발 기본 시드 비밀번호 위치(src/db.js) | `npm test` 10건 pass → docs/evidence/00-p1-api.log, `curl /api/health` 200 db ok → 00-p1-health.log |
-| P2 | | | |
+| P1 | 5b87593 | schema.sql, config/errors/validate/auth/db/repository/app/server.js, seed-parts.js(부품 38건), scripts/reset-db.js, tests/helpers.js, tests/api.test.js(H1·A1~A5·P1~P3·P3b). 사람이 확인할 점: 시드 부품 스펙 값의 현실성, 개발 기본 시드 비밀번호 위치(src/db.js) | `npm test` 10건 pass → docs/evidence/00-p1-api.log, `curl /api/health` 200 db ok → 00-p1-health.log |
+| P2 | (커밋 후 기입) | src/compat.js(C1~C8 순수 함수, requiredPower), tests/compat.test.js(U1~U12). 사람이 확인할 점: C7 올림 경계(U8)와 판정 불가(null) 처리가 설계 의도와 맞는지 | `npm run test:unit` 12건 pass → docs/evidence/01-unit.log |
 | P3 | | | |
 | P4 | | | |
 | P5 | | | |
