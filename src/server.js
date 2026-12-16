@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createPool, ensureSchema, optionsFromEnv, resolveSeedPassword, seed, seedDemoBuilds } from './db.js';
@@ -37,7 +38,8 @@ if (await seed(pool, seedPassword)) {
   console.log('시드 데이터를 넣었습니다');
 }
 
-const app = createApp({ pool, secret: env.JWT_SECRET, config: loadConfig(env) });
+const staticDir = fileURLToPath(new URL('../client/dist', import.meta.url));
+const app = createApp({ pool, secret: env.JWT_SECRET, config: loadConfig(env), staticDir });
 const port = Number(env.PORT || 3000);
 const host = env.HOST || '127.0.0.1';
 app.listen(port, host, () => console.log(`서버 시작: http://${host}:${port}`));

@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import express from 'express';
 import * as repo from './repository.js';
 import { createAuth, login, publicUser, signup } from './auth.js';
@@ -8,7 +10,7 @@ import {
   validateReview, validateRole,
 } from './validate.js';
 
-export function createApp({ pool, secret, config }) {
+export function createApp({ pool, secret, config, staticDir }) {
   const app = express();
   const auth = createAuth({ pool, secret });
   app.disable('x-powered-by');
@@ -126,6 +128,16 @@ export function createApp({ pool, secret, config }) {
   });
 
   app.use('/api', (_req, _res, next) => next(notFound('없는 API입니다')));
+
+  // 빌드된 화면(client/dist)을 같은 포트에서 서빙. /api가 아닌 GET은 index.html로 (React Router 새로고침 대응)
+  if (staticDir && existsSync(path.join(staticDir, 'index.html'))) {
+    app.use(express.static(staticDir));
+    app.use((req, res, next) => {
+      // 확장자가 있는 경로(없는 정적 파일)는 index.html 대신 404로 둔다
+      if (req.method !== 'GET' || req.path.startsWith('/api') || path.extname(req.path)) return next();
+      res.sendFile(path.join(staticDir, 'index.html'));
+    });
+  }
 
   // 공통 에러 핸들러
   app.use((err, req, res, _next) => {

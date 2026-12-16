@@ -1,0 +1,28 @@
+$ npm run build
+
+> wsd-pc-build@1.0.0 build
+> npm --prefix client run build
+
+
+> pc-build-client@1.0.0 build
+> vite build
+
+vite v8.4.4 building client environment for production...
+transforming...
+✓ 33 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                   0.40 kB │ gzip:  0.29 kB
+dist/assets/index-6tT7py8I.css    1.61 kB │ gzip:  0.70 kB
+dist/assets/index-DQNBNLKj.js   276.56 kB │ gzip: 87.24 kB
+
+✓ built in 142ms
+
+# 서버(client/dist 서빙) + 개발 DB에 대한 HTTP 스모크 (브라우저 수동 확인은 별도)
+GET / (화면)                         200
+공개 목록                              2건: 사무·입문용 인텔 PC[PUBLISHED 1/2], 가성비 게이밍 PC[VERIFIED 2/2]
+reviewer3 승인 → 상태                  201 VERIFIED 승인 2
+이력                                 CREATE → UPDATE_PARTS → PUBLISH → REVIEW → REVIEW → VERIFY
+비호환 DRAFT 공개                       422 INCOMPATIBLE 실패규칙: C2,C3
+VERIFIED 수정 → 상태                   200 DRAFT v3
+없는 정적 파일 -> 404
