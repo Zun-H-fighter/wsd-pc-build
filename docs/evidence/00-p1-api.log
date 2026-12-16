@@ -1,0 +1,28 @@
+
+> wsd-pc-build@1.0.0 test
+> node --env-file-if-exists=.env --test --test-concurrency=1 "tests/*.test.js"
+
+▶ health
+  ✔ H1 health는 db ok (503.506896ms)
+✔ health (562.474034ms)
+▶ 인증
+  ✔ A1 가입→로그인→/me, 역할 USER, 응답에 해시 없음 (762.95851ms)
+  ✔ A2 가입 본문에 role:ADMIN → 400, 행 없음 (574.635275ms)
+  ✔ A3 password_hash는 평문과 다르고 bcrypt 형식 (954.73287ms)
+  ✔ A4 중복 409, 형식 오류 400, 틀린 비번 401 (1551.175339ms)
+  ✔ A5 토큰 없음/위조 토큰 → 401 (1338.357034ms)
+✔ 인증 (5183.036644ms)
+▶ 부품
+  ✔ P1 목록은 비활성 제외, all=1은 ADMIN만 효과 (1872.258292ms)
+  ✔ P2 USER가 부품 등록 → 403, 행 수 그대로 (1515.789456ms)
+  ✔ P3 다른 종류 스펙·필수 스펙 누락 → 400, ADMIN 정상 등록 201 (1443.949205ms)
+  ✔ P3b PATCH: 비활성화, category 변경 400, 다른 종류 스펙 400, 없는 id 404 (1522.88646ms)
+✔ 부품 (6356.878246ms)
+ℹ tests 10
+ℹ suites 3
+ℹ pass 10
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 12378.221474

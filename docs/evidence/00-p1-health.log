@@ -1,0 +1,11 @@
+$ curl -si http://127.0.0.1:3000/api/health
+HTTP/1.1 200 OK
+Cache-Control: no-store
+Content-Type: application/json; charset=utf-8
+Content-Length: 25
+ETag: W/"19-cvl5zBwYJtGRAqocolopsml1RpU"
+Date: Wed, 16 Dec 2026 18:06:11 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"status":"ok","db":"ok"}
