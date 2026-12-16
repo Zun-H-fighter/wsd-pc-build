@@ -162,3 +162,47 @@ export async function insertHistory(conn, h) {
     [h.buildId, h.actorId, h.action, h.from ?? null, h.to, h.version, h.note ?? null],
   );
 }
+
+export async function updateBuildStatus(conn, id, status) {
+  await conn.query('UPDATE builds SET status = ? WHERE id = ?', [status, id]);
+}
+
+export async function hideBuild(conn, id, reason) {
+  await conn.query("UPDATE builds SET status = 'HIDDEN', hidden_reason = ? WHERE id = ?", [reason, id]);
+}
+
+export async function insertReview(conn, r) {
+  await conn.query(
+    'INSERT INTO reviews (build_id, reviewer_id, build_version, verdict, comment) VALUES (?, ?, ?, ?, ?)',
+    [r.buildId, r.reviewerId, r.buildVersion, r.verdict, r.comment],
+  );
+}
+
+// BR-09 집계: 현재 version의 유효 리뷰만
+export async function tallyReviews(conn, buildId, version) {
+  const [[row]] = await conn.query(
+    `SELECT COALESCE(SUM(verdict = 'APPROVE'), 0) AS approvals, COALESCE(SUM(verdict = 'OBJECT'), 0) AS objections
+     FROM reviews WHERE build_id = ? AND build_version = ? AND valid = 1`,
+    [buildId, version],
+  );
+  return { approvals: Number(row.approvals), objections: Number(row.objections) };
+}
+
+export async function listHistory(conn, buildId) {
+  const [rows] = await conn.query(
+    `SELECT h.*, u.username AS actor FROM build_history h JOIN users u ON u.id = h.actor_id
+     WHERE h.build_id = ? ORDER BY h.id`,
+    [buildId],
+  );
+  return rows;
+}
+
+// ---- users (관리) ----
+export async function listUsers(conn) {
+  const [rows] = await conn.query('SELECT id, username, role, created_at FROM users ORDER BY id');
+  return rows;
+}
+
+export async function updateUserRole(conn, id, role) {
+  await conn.query('UPDATE users SET role = ? WHERE id = ?', [role, id]);
+}

@@ -116,3 +116,54 @@ export async function withTx(pool, fn) {
     conn.release();
   }
 }
+
+// 시연용 견적 3개 (SPEC §9). 시드도 이력 행을 남긴다. seed()가 true를 돌려줬을 때만 호출한다.
+// parts = [종류, 부품 이름, 수량]
+const DEMO_BUILDS = [
+  { // ① 인증 견적: reviewer1·2 승인
+    owner: 'user1', title: '가성비 게이밍 PC', status: 'VERIFIED', approvers: ['reviewer1', 'reviewer2'],
+    parts: [['CPU', 'Ryzen 5 7600', 1], ['MB', 'PRIME B650M-A', 1], ['RAM', 'DDR5 5600 16GB', 2],
+      ['GPU', 'RTX 4060 Ventus 2X', 1], ['PSU', '600W 80+ Bronze', 1], ['CASE', 'M2 mATX', 1]],
+  },
+  { // ② 공개 견적: 승인 1건
+    owner: 'user2', title: '사무·입문용 인텔 PC', status: 'PUBLISHED', approvers: ['reviewer1'],
+    parts: [['CPU', 'Core i5-13400F', 1], ['MB', 'PRO B760M-P DDR4', 1], ['RAM', 'DDR4 3200 16GB', 2],
+      ['GPU', 'RTX 3060 12GB', 1], ['PSU', '600W 80+ Bronze', 1], ['CASE', 'DLM21 MESH', 1]],
+  },
+  { // ③ 비호환 DRAFT: C2(소켓)·C3(메모리 종류) 실패
+    owner: 'user1', title: '비호환 예시 (소켓·메모리 불일치)', status: 'DRAFT', approvers: [],
+    parts: [['CPU', 'Ryzen 5 7600', 1], ['MB', 'PRO B760M-P DDR4', 1], ['RAM', 'DDR5 5600 16GB', 2],
+      ['GPU', 'RTX 4060 Ventus 2X', 1], ['PSU', '600W 80+ Bronze', 1], ['CASE', 'M2 mATX', 1]],
+  },
+];
+
+export async function seedDemoBuilds(pool) {
+  const idOf = async (sql, name) => (await pool.query(sql, [name]))[0][0].id;
+  const history = (buildId, actorId, action, from, to, version, note = null) => pool.query(
+    'INSERT INTO build_history (build_id, actor_id, action, from_status, to_status, version, note) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    [buildId, actorId, action, from, to, version, note],
+  );
+  for (const d of DEMO_BUILDS) {
+    const ownerId = await idOf('SELECT id FROM users WHERE username = ?', d.owner);
+    // 작성(v1) → 부품 담기(v2) → 공개 → 검토 → 인증 순서를 이력과 같게 만든다
+    const [r] = await pool.query('INSERT INTO builds (user_id, title, status, version) VALUES (?, ?, ?, 2)', [ownerId, d.title, d.status]);
+    const buildId = r.insertId;
+    for (const [category, name, quantity] of d.parts) {
+      const partId = await idOf('SELECT id FROM parts WHERE name = ?', name);
+      await pool.query('INSERT INTO build_parts (build_id, category, part_id, quantity) VALUES (?, ?, ?, ?)', [buildId, category, partId, quantity]);
+    }
+    await history(buildId, ownerId, 'CREATE', null, 'DRAFT', 1);
+    await history(buildId, ownerId, 'UPDATE_PARTS', 'DRAFT', 'DRAFT', 2);
+    if (d.status === 'DRAFT') continue;
+    await history(buildId, ownerId, 'PUBLISH', 'DRAFT', 'PUBLISHED', 2);
+    for (const name of d.approvers) {
+      const reviewerId = await idOf('SELECT id FROM users WHERE username = ?', name);
+      await pool.query("INSERT INTO reviews (build_id, reviewer_id, build_version, verdict) VALUES (?, ?, 2, 'APPROVE')", [buildId, reviewerId]);
+      await history(buildId, reviewerId, 'REVIEW', 'PUBLISHED', 'PUBLISHED', 2, 'APPROVE');
+    }
+    if (d.status === 'VERIFIED') {
+      const lastReviewer = await idOf('SELECT id FROM users WHERE username = ?', d.approvers.at(-1));
+      await history(buildId, lastReviewer, 'VERIFY', 'PUBLISHED', 'VERIFIED', 2);
+    }
+  }
+}

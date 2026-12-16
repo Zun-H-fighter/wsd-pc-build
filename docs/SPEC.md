@@ -383,7 +383,9 @@ P4의 F10·F15(실패 주입)는 **트랜잭션으로 감싸기 전에 한 번 �
 | 부품 필드 이름 | 미정 | API·응답 모두 DB 컬럼 그대로 snake_case (`memory_type`, `power_w` …) | compat.js가 parts 행을 그대로 받음, 변환 코드 불필요 |
 | 400/403 순서 (ADMIN 전용 API) | BR-16은 400이 403보다 앞 | 역할 검사(403)를 본문 검사(400)보다 먼저. 단 PATCH `/api/parts/:id`의 종류별 스펙 검사는 부품을 읽어야 해서 404 뒤 | 권한 없는 사용자에게 검증 상세를 보여주지 않음 |
 | 부품 변경(PUT parts)의 400 | BR-16은 400이 404보다 앞 | 모양 검사(종류 중복·수량·형식)는 404 앞, DB를 읽어야 아는 검사(없는 부품·종류 불일치·PART_INACTIVE)는 잠금 → 404 → 403 → 409(HIDDEN) 뒤 | 잠근 뒤 읽은 값으로만 판정해야 함 (§7). 없는 부품은 400 `PART_NOT_FOUND` |
-| 시연용 견적 3개 시드 | §9 | 견적·리뷰 리포지토리가 생기는 P4에서 추가 (P1 시드는 계정·부품만) | 시드가 견적 SQL에 의존 |
+| 시연용 견적 3개 시드 | §9 | `seed()`는 계정·부품만, 견적 3개는 `seedDemoBuilds()`가 따로 넣음 (server.js·reset-db.js가 호출). 테스트 DB는 계정·부품만 시드하고 S1 테스트가 `seedDemoBuilds`를 직접 검증 | 시드가 견적 SQL에 의존. B·F 테스트가 "빈 견적 목록"에서 시작해야 함 |
+| 검토 권한 | REVIEWER (ADMIN 포함 여부 미정) | REVIEWER만 검토 가능, ADMIN은 403 | §8 표의 권한 칸을 그대로 따름. 이 규칙을 바꾸려면 요구사항 확인 필요 |
+| 상태 409 코드 | 미정 | 숨김은 `BUILD_HIDDEN`, 그 외 상태 불일치는 `INVALID_STATE`, 삭제 불가는 `BUILD_NOT_DELETABLE`, ADMIN 대상 역할 변경은 `CANNOT_CHANGE_ADMIN` | 화면이 코드로 분기할 수 있게 |
 
 ## 13. 화면 (React)
 

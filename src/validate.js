@@ -175,3 +175,26 @@ export function validateListQuery(query) {
   }
   return out;
 }
+
+// POST /api/builds/:id/reviews
+export function validateReview(body) {
+  requireObject(body);
+  const verdict = oneOf(body.verdict, 'verdict', ['APPROVE', 'OBJECT']);
+  const comment = body.comment === undefined ? '' : text(body.comment, 'comment', 0, 300);
+  // 이의(OBJECT)는 사유 5자 이상 필수
+  if (verdict === 'OBJECT' && comment.length < 5) throw badRequest('이의 사유는 5자 이상이어야 합니다', { field: 'comment' });
+  const buildVersion = int(body.buildVersion, 'buildVersion', 1, 2_147_483_647);
+  return { verdict, comment, buildVersion };
+}
+
+// POST /api/builds/:id/hide
+export function validateHide(body) {
+  requireObject(body);
+  return text(body.reason, 'reason', 5, 200); // BR-14
+}
+
+// PATCH /api/users/:id/role — USER↔REVIEWER만
+export function validateRole(body) {
+  requireObject(body);
+  return oneOf(body.role, 'role', ['USER', 'REVIEWER']);
+}

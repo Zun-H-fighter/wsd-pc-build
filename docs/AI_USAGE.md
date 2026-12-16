@@ -23,8 +23,8 @@
 | P0 | 3247d94 | package.json·의존성(express5, mysql2, jsonwebtoken, bcryptjs), docker-compose.yml(db), docker-compose.dev.yml, .env.example, SPEC §14 환경변수 전달 문구 | `docker compose up -d db` → healthy, 앱 계정으로 mysql 접속 OK(8.4.13), root로 pcbuild_test 생성 확인 |
 | P1 | 5b87593 | schema.sql, config/errors/validate/auth/db/repository/app/server.js, seed-parts.js(부품 38건), scripts/reset-db.js, tests/helpers.js, tests/api.test.js(H1·A1~A5·P1~P3·P3b). 사람이 확인할 점: 시드 부품 스펙 값의 현실성, 개발 기본 시드 비밀번호 위치(src/db.js) | `npm test` 10건 pass → docs/evidence/00-p1-api.log, `curl /api/health` 200 db ok → 00-p1-health.log |
 | P2 | a438f80 | src/compat.js(C1~C8 순수 함수, requiredPower), tests/compat.test.js(U1~U12). 사람이 확인할 점: C7 올림 경계(U8)와 판정 불가(null) 처리가 설계 의도와 맞는지 | `npm run test:unit` 12건 pass → docs/evidence/01-unit.log |
-| P3 | (커밋 후 기입) | src/build-service.js(견적 작성·부품 교체·삭제·목록·상세·호환 검사), repository.js 견적 SQL, validate.js(제목·항목·목록 쿼리), app.js 견적 라우트, tests B1~B11. 사람이 확인할 점: BR-16 순서에서 DB가 필요한 400을 잠금·404·403·409 뒤에 둔 결정(SPEC §12), 되돌려진 DRAFT 삭제 규칙(BR-12) | `npm test` 33건 pass(A·P·B·U) → docs/evidence/02-p3-builds.log |
-| P4 | | | |
+| P3 | e188625 | src/build-service.js(견적 작성·부품 교체·삭제·목록·상세·호환 검사), repository.js 견적 SQL, validate.js(제목·항목·목록 쿼리), app.js 견적 라우트, tests B1~B11. 사람이 확인할 점: BR-16 순서에서 DB가 필요한 400을 잠금·404·403·409 뒤에 둔 결정(SPEC §12), 되돌려진 DRAFT 삭제 규칙(BR-12) | `npm test` 33건 pass(A·P·B·U) → docs/evidence/02-p3-builds.log |
+| P4 | (커밋 후 기입) | build-service.js(publish·review·hide·getHistory, 검토 시 자동 인증), repository.js(리뷰·이력·회원 SQL), validate.js(검토·숨김·역할), app.js(공개·검토·숨김·이력·회원 라우트), db.js seedDemoBuilds, tests/flow.test.js(F1~F19·S1). 사람이 확인할 점: ADMIN은 검토 불가로 구현(SPEC §12), F12 동시성 시나리오 해석(동시에 마지막 두 승인이 모두 201), 트랜잭션 전/후 로그 비교 | `npm test` 53건 pass → docs/evidence/02-all.log. withTx를 임시로 트랜잭션 없이 바꿔 F10·F15 실행 시 2건 모두 실패 → docs/evidence/03-no-tx.log (이후 원복) |
 | P5 | | | |
 | P6 | | | |
 

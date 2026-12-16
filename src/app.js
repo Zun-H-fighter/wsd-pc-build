@@ -1,9 +1,12 @@
 import express from 'express';
 import * as repo from './repository.js';
 import { createAuth, login, publicUser, signup } from './auth.js';
-import { AppError, forbidden, notFound } from './errors.js';
+import { AppError, conflict, notFound } from './errors.js';
 import * as builds from './build-service.js';
-import { checkPatchSpecs, validateCategory, validateId, validateItems, validatePartCreate, validatePartPatch } from './validate.js';
+import {
+  checkPatchSpecs, validateCategory, validateHide, validateId, validateItems, validatePartCreate, validatePartPatch,
+  validateReview, validateRole,
+} from './validate.js';
 
 export function createApp({ pool, secret, config }) {
   const app = express();
@@ -88,6 +91,38 @@ export function createApp({ pool, secret, config }) {
   app.delete('/api/builds/:id', auth.required, async (req, res) => {
     await builds.deleteBuild(pool, req.user, validateId(req.params.id));
     res.status(204).end();
+  });
+
+  app.post('/api/builds/:id/publish', auth.required, async (req, res) => {
+    res.json(await builds.publish(pool, config, req.user, validateId(req.params.id)));
+  });
+  // 역할은 매 요청 DB에서 읽으므로 리뷰어 해제가 바로 반영된다 (F18)
+  app.post('/api/builds/:id/reviews', auth.required, auth.requireRole('REVIEWER'), async (req, res) => {
+    const id = validateId(req.params.id); // 400
+    const input = validateReview(req.body); // 400
+    res.status(201).json(await builds.review(pool, config, req.user, id, input));
+  });
+  app.post('/api/builds/:id/hide', auth.required, auth.requireRole('ADMIN'), async (req, res) => {
+    const id = validateId(req.params.id); // 400
+    const reason = validateHide(req.body); // 400
+    res.json(await builds.hide(pool, config, req.user, id, reason));
+  });
+  app.get('/api/builds/:id/history', auth.required, async (req, res) => {
+    res.json(await builds.getHistory(pool, req.user, validateId(req.params.id)));
+  });
+
+  // ---- 회원 관리 (ADMIN) ----
+  app.get('/api/users', auth.required, auth.requireRole('ADMIN'), async (_req, res) => {
+    res.json((await repo.listUsers(pool)).map((u) => ({ id: u.id, username: u.username, role: u.role, createdAt: u.created_at })));
+  });
+  app.patch('/api/users/:id/role', auth.required, auth.requireRole('ADMIN'), async (req, res) => {
+    const id = validateId(req.params.id); // 400
+    const role = validateRole(req.body); // 400
+    const target = await repo.findUserById(pool, id);
+    if (!target) throw notFound('회원을 찾을 수 없습니다'); // 404
+    if (target.role === 'ADMIN') throw conflict('CANNOT_CHANGE_ADMIN', '관리자의 역할은 바꿀 수 없습니다'); // 409
+    await repo.updateUserRole(pool, id, role);
+    res.json(publicUser(await repo.findUserById(pool, id)));
   });
 
   app.use('/api', (_req, _res, next) => next(notFound('없는 API입니다')));

@@ -1,6 +1,6 @@
 // DROP → 스키마 → 시드. `npm run db:reset -- --yes`
 import readline from 'node:readline/promises';
-import { createPool, dropAll, ensureSchema, optionsFromEnv, resolveSeedPassword, seed } from '../src/db.js';
+import { createPool, dropAll, ensureSchema, optionsFromEnv, resolveSeedPassword, seed, seedDemoBuilds } from '../src/db.js';
 
 if (!process.argv.includes('--yes')) {
   const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
@@ -16,5 +16,6 @@ const pool = createPool(optionsFromEnv());
 await dropAll(pool);
 await ensureSchema(pool);
 await seed(pool, resolveSeedPassword());
+await seedDemoBuilds(pool);
 console.log('DB를 초기화하고 시드를 넣었습니다');
 await pool.end();

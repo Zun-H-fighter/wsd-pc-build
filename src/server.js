@@ -1,6 +1,6 @@
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
-import { createPool, ensureSchema, optionsFromEnv, resolveSeedPassword, seed } from './db.js';
+import { createPool, ensureSchema, optionsFromEnv, resolveSeedPassword, seed, seedDemoBuilds } from './db.js';
 
 const env = process.env;
 if (!env.JWT_SECRET || env.JWT_SECRET.length < 32) {
@@ -32,7 +32,10 @@ async function waitForDb() {
 
 await waitForDb();
 await ensureSchema(pool);
-if (await seed(pool, seedPassword)) console.log('시드 데이터를 넣었습니다');
+if (await seed(pool, seedPassword)) {
+  await seedDemoBuilds(pool);
+  console.log('시드 데이터를 넣었습니다');
+}
 
 const app = createApp({ pool, secret: env.JWT_SECRET, config: loadConfig(env) });
 const port = Number(env.PORT || 3000);

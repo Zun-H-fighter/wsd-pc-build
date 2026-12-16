@@ -2,7 +2,7 @@
 // 잠근 값으로 404 → 403 → 409 → 400(DB 확인이 필요한 항목) 순서로 판정한다 (BR-16).
 import { checkCompatibility } from './compat.js';
 import { withTx } from './db.js';
-import { badRequest, conflict, forbidden, notFound, unauthorized } from './errors.js';
+import { badRequest, conflict, forbidden, notFound, unauthorized, unprocessable } from './errors.js';
 import * as repo from './repository.js';
 import { validateListQuery, validateTitle } from './validate.js';
 
@@ -131,4 +131,81 @@ export async function checkItems(pool, config, items) {
     itemMap[it.category] = { part, quantity: it.quantity };
   }
   return checkCompatibility(itemMap, config);
+}
+
+const hiddenOr = (build, message) =>
+  build.status === 'HIDDEN' ? conflict('BUILD_HIDDEN', '숨김 처리된 견적입니다') : conflict('INVALID_STATE', message);
+
+export async function publish(pool, config, user, id) {
+  await withTx(pool, async (conn) => {
+    const build = await repo.lockBuild(conn, id);
+    if (!build) throw notFound('견적을 찾을 수 없습니다'); // 404
+    if (build.user_id !== user.id) throw forbidden('작성자만 공개할 수 있습니다'); // 403
+    if (build.status !== 'DRAFT') throw hiddenOr(build, 'DRAFT 상태의 견적만 공개할 수 있습니다'); // 409 (BR-11 포함)
+
+    // BR-04/05 트랜잭션 안에서 최신 부품 스펙을 다시 읽어 C1~C8 전부 통과해야 함
+    const items = await repo.listBuildItems(conn, id);
+    const itemMap = Object.fromEntries(items.map((i) => [i.category, { part: i.part, quantity: i.quantity }]));
+    const compat = checkCompatibility(itemMap, config);
+    if (!compat.ok) throw unprocessable('INCOMPATIBLE', '호환 규칙을 통과하지 못해 공개할 수 없습니다', compat.results); // 422 → 롤백
+
+    await repo.updateBuildStatus(conn, id, 'PUBLISHED');
+    await repo.insertHistory(conn, {
+      buildId: id, actorId: user.id, action: 'PUBLISH', from: 'DRAFT', to: 'PUBLISHED', version: build.version,
+    });
+  });
+  return detail(pool, config, id);
+}
+
+export async function review(pool, config, user, id, { verdict, comment, buildVersion }) {
+  await withTx(pool, async (conn) => {
+    const build = await repo.lockBuild(conn, id); // 동시에 들어온 마지막 승인들이 줄을 서게 한다
+    if (!build) throw notFound('견적을 찾을 수 없습니다'); // 404
+    if (build.user_id === user.id) throw forbidden('본인 견적은 검토할 수 없습니다'); // BR-06 403
+    if (build.status !== 'PUBLISHED') throw hiddenOr(build, '공개(PUBLISHED) 상태의 견적만 검토할 수 있습니다'); // 409 (VERIFIED 추가 검토 없음)
+    if (buildVersion !== build.version) throw conflict('STALE_VERSION', '견적이 바뀌었습니다. 새로고침 후 다시 검토하세요'); // BR-08 409
+
+    try {
+      await repo.insertReview(conn, { buildId: id, reviewerId: user.id, buildVersion, verdict, comment });
+    } catch (e) {
+      if (e.errno === 1062) throw conflict('DUPLICATE_REVIEW', '이 버전은 이미 검토했습니다'); // BR-07 409
+      throw e;
+    }
+    await repo.insertHistory(conn, {
+      buildId: id, actorId: user.id, action: 'REVIEW', from: 'PUBLISHED', to: 'PUBLISHED', version: build.version, note: verdict,
+    });
+
+    // BR-09 승인 ≥ N 그리고 이의 = 0 이면 같은 트랜잭션에서 인증
+    const { approvals, objections } = await repo.tallyReviews(conn, id, build.version);
+    if (approvals >= config.REQUIRED_APPROVALS && objections === 0) {
+      await repo.updateBuildStatus(conn, id, 'VERIFIED');
+      await repo.insertHistory(conn, {
+        buildId: id, actorId: user.id, action: 'VERIFY', from: 'PUBLISHED', to: 'VERIFIED', version: build.version,
+      });
+    }
+  });
+  return detail(pool, config, id);
+}
+
+export async function hide(pool, config, user, id, reason) {
+  await withTx(pool, async (conn) => {
+    const build = await repo.lockBuild(conn, id);
+    if (!build) throw notFound('견적을 찾을 수 없습니다'); // 404 (ADMIN 여부는 라우트에서 403으로 이미 확인)
+    if (build.status === 'HIDDEN') throw conflict('BUILD_HIDDEN', '이미 숨김 처리된 견적입니다'); // BR-11 409
+    await repo.hideBuild(conn, id, reason);
+    await repo.insertHistory(conn, {
+      buildId: id, actorId: user.id, action: 'HIDE', from: build.status, to: 'HIDDEN', version: build.version, note: reason,
+    });
+  });
+  return detail(pool, config, id);
+}
+
+export async function getHistory(pool, user, id) {
+  const build = await repo.findBuild(pool, id);
+  if (!build) throw notFound('견적을 찾을 수 없습니다'); // 404
+  if (build.user_id !== user.id && user.role !== 'ADMIN') throw forbidden('작성자와 관리자만 볼 수 있습니다'); // 403
+  return (await repo.listHistory(pool, id)).map((h) => ({
+    id: h.id, buildId: h.build_id, actorId: h.actor_id, actor: h.actor, action: h.action,
+    fromStatus: h.from_status, toStatus: h.to_status, version: h.version, note: h.note, createdAt: h.created_at,
+  }));
 }
