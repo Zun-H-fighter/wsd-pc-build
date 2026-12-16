@@ -130,3 +130,48 @@ export function validateId(value) {
   if (!/^\d+$/.test(String(value)) || !Number.isSafeInteger(n) || n < 1) throw badRequest('id가 올바르지 않습니다');
   return n;
 }
+
+export function validateTitle(body) {
+  requireObject(body);
+  return text(body.title, 'title', 1, 60); // trim 후 1~60자
+}
+
+// 견적/호환 검사 공통 항목 목록의 "모양" 검사. 부품이 실제로 있는지는 서비스에서 DB로 확인한다.
+export function validateItems(body) {
+  requireObject(body);
+  if (!Array.isArray(body.items) || body.items.length > CATEGORIES.length) {
+    throw badRequest('items는 0~6개의 배열이어야 합니다', { field: 'items' });
+  }
+  const seen = new Set();
+  return body.items.map((raw) => {
+    requireObject(raw);
+    for (const key of Object.keys(raw)) {
+      if (!['category', 'partId', 'quantity'].includes(key)) throw badRequest(`허용되지 않는 항목: ${key}`, { field: key });
+    }
+    const category = validateCategory(raw.category);
+    const partId = int(raw.partId, 'partId', 1, 2_147_483_647);
+    const quantity = raw.quantity === undefined ? 1 : int(raw.quantity, 'quantity', 1, 8);
+    // BR-02 종류당 1개, 수량은 RAM만 1~8 (나머지는 반드시 1)
+    if (seen.has(category)) throw badRequest(`${category}가 중복되었습니다`, { field: 'items' }, 'DUPLICATE_CATEGORY');
+    seen.add(category);
+    if (category !== 'RAM' && quantity !== 1) throw badRequest(`${category}의 수량은 1이어야 합니다`, { field: 'quantity' });
+    return { category, partId, quantity };
+  });
+}
+
+// GET /api/builds?status=&search=&page=
+export function validateListQuery(query) {
+  const out = { status: undefined, search: undefined, page: 1 };
+  if (query.status !== undefined) out.status = oneOf(query.status, 'status', ['PUBLISHED', 'VERIFIED']);
+  if (query.search !== undefined) {
+    if (typeof query.search !== 'string' || query.search.length > 50) throw badRequest('search는 50자 이하 문자열이어야 합니다', { field: 'search' });
+    out.search = query.search.trim() || undefined;
+  }
+  if (query.page !== undefined) {
+    if (typeof query.page !== 'string' || !/^\d+$/.test(query.page) || Number(query.page) < 1 || Number(query.page) > 1_000_000) {
+      throw badRequest('page는 1 이상의 정수여야 합니다', { field: 'page' });
+    }
+    out.page = Number(query.page);
+  }
+  return out;
+}

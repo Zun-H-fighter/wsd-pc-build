@@ -2,7 +2,8 @@ import express from 'express';
 import * as repo from './repository.js';
 import { createAuth, login, publicUser, signup } from './auth.js';
 import { AppError, forbidden, notFound } from './errors.js';
-import { checkPatchSpecs, validateCategory, validateId, validatePartCreate, validatePartPatch } from './validate.js';
+import * as builds from './build-service.js';
+import { checkPatchSpecs, validateCategory, validateId, validateItems, validatePartCreate, validatePartPatch } from './validate.js';
 
 export function createApp({ pool, secret, config }) {
   const app = express();
@@ -58,6 +59,35 @@ export function createApp({ pool, secret, config }) {
     checkPatchSpecs(part.category, fields); // 400 (종류를 알아야 검사 가능)
     await repo.updatePart(pool, id, fields);
     res.json(await repo.findPart(pool, id));
+  });
+
+  // ---- 호환 검사 (저장 없음, 공개) ----
+  app.post('/api/compat/check', async (req, res) => {
+    res.json(await builds.checkItems(pool, config, validateItems(req.body)));
+  });
+
+  // ---- 견적 ----
+  app.get('/api/builds', async (req, res) => {
+    res.json(await builds.listPublic(pool, config, req.query));
+  });
+  app.get('/api/builds/mine', auth.required, async (req, res) => {
+    res.json(await builds.listMine(pool, config, req.user));
+  });
+  app.post('/api/builds', auth.required, async (req, res) => {
+    const build = await builds.createBuild(pool, config, req.user, req.body);
+    res.status(201).location(`/api/builds/${build.id}`).json(build);
+  });
+  app.get('/api/builds/:id', auth.optional, async (req, res) => {
+    res.json(await builds.getBuildDetail(pool, config, req.user, validateId(req.params.id)));
+  });
+  app.put('/api/builds/:id/parts', auth.required, async (req, res) => {
+    const id = validateId(req.params.id); // 400
+    const items = validateItems(req.body); // 400
+    res.json(await builds.replaceParts(pool, config, req.user, id, items));
+  });
+  app.delete('/api/builds/:id', auth.required, async (req, res) => {
+    await builds.deleteBuild(pool, req.user, validateId(req.params.id));
+    res.status(204).end();
   });
 
   app.use('/api', (_req, _res, next) => next(notFound('없는 API입니다')));

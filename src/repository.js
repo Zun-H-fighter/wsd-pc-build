@@ -54,3 +54,111 @@ export async function updatePart(conn, id, fields) {
   const values = cols.map((c) => (c === 'active' ? (fields[c] ? 1 : 0) : fields[c]));
   await conn.query(`UPDATE parts SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [...values, id]);
 }
+
+// ---- builds ----
+// 목록·상세 공통 SELECT: 합계 금액과 현재 version의 유효 승인 수를 함께 계산
+const BUILD_SELECT = `
+  SELECT b.*, u.username AS author,
+    (SELECT CAST(COALESCE(SUM(p.price * bp.quantity), 0) AS UNSIGNED)
+       FROM build_parts bp JOIN parts p ON p.id = bp.part_id WHERE bp.build_id = b.id) AS total_price,
+    (SELECT COUNT(*) FROM reviews r
+       WHERE r.build_id = b.id AND r.build_version = b.version AND r.valid = 1 AND r.verdict = 'APPROVE') AS approvals
+  FROM builds b JOIN users u ON u.id = b.user_id`;
+
+export async function insertBuild(conn, userId, title) {
+  const [r] = await conn.query('INSERT INTO builds (user_id, title) VALUES (?, ?)', [userId, title]);
+  return r.insertId;
+}
+
+export async function findBuild(conn, id) {
+  const [rows] = await conn.query(`${BUILD_SELECT} WHERE b.id = ?`, [id]);
+  return rows[0] ?? null;
+}
+
+// 상태를 바꾸는 서비스가 트랜잭션 시작하자마자 부른다 (SPEC §7)
+export async function lockBuild(conn, id) {
+  const [rows] = await conn.query('SELECT * FROM builds WHERE id = ? FOR UPDATE', [id]);
+  return rows[0] ?? null;
+}
+
+export async function listMyBuilds(conn, userId) {
+  const [rows] = await conn.query(`${BUILD_SELECT} WHERE b.user_id = ? ORDER BY b.updated_at DESC, b.id DESC`, [userId]);
+  return rows;
+}
+
+export async function listPublicBuilds(conn, { status, search, limit, offset }) {
+  const where = status ? ['b.status = ?'] : ["b.status IN ('PUBLISHED', 'VERIFIED')"];
+  const params = status ? [status] : [];
+  if (search) {
+    where.push('b.title LIKE ?');
+    params.push(`%${search.replace(/[\\%_]/g, '\\$&')}%`); // LIKE 특수문자는 글자 그대로 검색
+  }
+  const [[{ n }]] = await conn.query(`SELECT COUNT(*) AS n FROM builds b WHERE ${where.join(' AND ')}`, params);
+  const [rows] = await conn.query(
+    `${BUILD_SELECT} WHERE ${where.join(' AND ')} ORDER BY b.updated_at DESC, b.id DESC LIMIT ? OFFSET ?`,
+    [...params, limit, offset],
+  );
+  return { rows, total: n };
+}
+
+export async function updateBuildAfterPartsChange(conn, id, version, status) {
+  await conn.query('UPDATE builds SET version = ?, status = ? WHERE id = ?', [version, status, id]);
+}
+
+export async function deleteBuild(conn, id) {
+  await conn.query('DELETE FROM builds WHERE id = ?', [id]); // build_parts·build_history는 CASCADE
+}
+
+// ---- build_parts ----
+export async function listBuildItems(conn, buildId) {
+  const [rows] = await conn.query(
+    `SELECT bp.quantity, p.* FROM build_parts bp JOIN parts p ON p.id = bp.part_id
+     WHERE bp.build_id = ? ORDER BY bp.category`,
+    [buildId],
+  );
+  return rows.map((r) => ({ category: r.category, quantity: r.quantity, part: mapPart(r) }));
+}
+
+export async function replaceBuildParts(conn, buildId, items) {
+  await conn.query('DELETE FROM build_parts WHERE build_id = ?', [buildId]);
+  for (const it of items) {
+    await conn.query('INSERT INTO build_parts (build_id, category, part_id, quantity) VALUES (?, ?, ?, ?)',
+      [buildId, it.category, it.partId, it.quantity]);
+  }
+}
+
+export async function findPartsByIds(conn, ids) {
+  if (ids.length === 0) return new Map();
+  const [rows] = await conn.query('SELECT * FROM parts WHERE id IN (?)', [ids]);
+  return new Map(rows.map((r) => [r.id, mapPart(r)]));
+}
+
+// ---- reviews ----
+export async function listReviews(conn, buildId) {
+  const [rows] = await conn.query(
+    `SELECT r.*, u.username AS reviewer FROM reviews r JOIN users u ON u.id = r.reviewer_id
+     WHERE r.build_id = ? ORDER BY r.id`,
+    [buildId],
+  );
+  return rows;
+}
+
+export async function countReviews(conn, buildId) {
+  const [[{ n }]] = await conn.query('SELECT COUNT(*) AS n FROM reviews WHERE build_id = ?', [buildId]);
+  return n;
+}
+
+// 유효했던 리뷰만 무효 처리하고 그 건수를 돌려준다
+export async function invalidateReviews(conn, buildId) {
+  const [r] = await conn.query('UPDATE reviews SET valid = 0 WHERE build_id = ? AND valid = 1', [buildId]);
+  return r.affectedRows;
+}
+
+// ---- build_history (INSERT 전용, BR-15) ----
+export async function insertHistory(conn, h) {
+  await conn.query(
+    `INSERT INTO build_history (build_id, actor_id, action, from_status, to_status, version, note)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [h.buildId, h.actorId, h.action, h.from ?? null, h.to, h.version, h.note ?? null],
+  );
+}
