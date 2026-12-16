@@ -1,5 +1,4 @@
 # 배포 형태 기본 구성. 외부 포트는 공개하지 않는다 (SPEC §14).
-# app 서비스는 P6에서 추가한다.
 services:
   db:
     image: mysql:8.4
@@ -15,6 +14,33 @@ services:
       interval: 5s
       timeout: 5s
       retries: 20
+    restart: unless-stopped
+    # VM 메모리가 1GB 이하이면 아래 줄의 주석을 풀어 MySQL 메모리를 줄인다
+    # command: ["--innodb-buffer-pool-size=128M"]
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 3000
+      # .env의 로컬용 DB 주소와 상관없이 컨테이너 안에서는 db 서비스로 접속
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: "1" # compose 내부망 안에서만 db와 통신하므로 허용
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_NAME: ${DB_NAME}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET 필요}
+      SEED_PASSWORD: ${SEED_PASSWORD:?SEED_PASSWORD 필요}
+      REQUIRED_APPROVALS: ${REQUIRED_APPROVALS:-2}
+      POWER_OTHER_W: ${POWER_OTHER_W:-100}
+      POWER_MARGIN_PCT: ${POWER_MARGIN_PCT:-130}
+    ports:
+      - "${HOST_PORT:-8080}:3000"
     restart: unless-stopped
 
 volumes:

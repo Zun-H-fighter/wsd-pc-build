@@ -1,0 +1,19 @@
+$ docker compose up -d --build   # 배포 형태 (db + app)
+SERVICE   STATUS                   PORTS
+app       Up 25 seconds            0.0.0.0:8080->3000/tcp, [::]:8080->3000/tcp
+db        Up 2 minutes (healthy)   3306/tcp, 33060/tcp
+
+app 컨테이너 사용자: node
+
+app-1  | 서버 시작: http://0.0.0.0:3000
+
+$ curl -si http://127.0.0.1:8080/api/health
+HTTP/1.1 200 OK
+{"status":"ok","db":"ok"}
+# HOST_PORT(8080)로 접속한 핵심 흐름 (이 기기에서; 다른 기기 접속은 별도 확인)
+GET / (화면)                         200
+공개 목록                              2건: 사무·입문용 인텔 PC[PUBLISHED 1/2], 가성비 게이밍 PC[VERIFIED 2/2]
+reviewer3 승인 → 상태                  201 VERIFIED 승인 2
+이력                                 CREATE → UPDATE_PARTS → PUBLISH → REVIEW → REVIEW → VERIFY
+비호환 DRAFT 공개                       422 INCOMPATIBLE 실패규칙: C2,C3
+VERIFIED 수정 → 상태                   200 DRAFT v3

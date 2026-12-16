@@ -13,7 +13,9 @@ export async function startTestServer() {
   const opts = optionsFromUrl(url);
 
   // 테스트 DB가 없으면 root로 만든다
-  const admin = await mysql.createConnection({ host: opts.host, port: opts.port, user: opts.user, password: opts.password });
+  const admin = await mysql.createConnection({
+    host: opts.host, port: opts.port, user: opts.user, password: opts.password, allowPublicKeyRetrieval: opts.allowPublicKeyRetrieval,
+  });
   await admin.query(`CREATE DATABASE IF NOT EXISTS \`${opts.database}\` DEFAULT CHARSET utf8mb4`);
   await admin.end();
 

@@ -14,10 +14,15 @@ export function createPool(options) {
   return mysql.createPool({ ...POOL_DEFAULTS, ...options });
 }
 
+// caching_sha2_password 첫 인증은 TLS 없이 RSA 공개키를 받아야 한다. mysql2는 기본 차단.
+// 같은 컴퓨터(loopback)이거나 compose 내부망(DB_ALLOW_PUBLIC_KEY_RETRIEVAL=1)일 때만 허용한다.
+const isLoopback = (host) => ['127.0.0.1', 'localhost', '::1'].includes(host);
+
 // mysql://user:pw@host:port/db → 풀 옵션
 export function optionsFromUrl(url) {
   const u = new URL(url);
   return {
+    allowPublicKeyRetrieval: isLoopback(u.hostname),
     host: u.hostname,
     port: Number(u.port || 3306),
     user: decodeURIComponent(u.username),
@@ -28,6 +33,7 @@ export function optionsFromUrl(url) {
 
 export function optionsFromEnv(env = process.env) {
   return {
+    allowPublicKeyRetrieval: env.DB_ALLOW_PUBLIC_KEY_RETRIEVAL === '1' || isLoopback(env.DB_HOST),
     host: env.DB_HOST,
     port: Number(env.DB_PORT || 3306),
     user: env.DB_USER,
