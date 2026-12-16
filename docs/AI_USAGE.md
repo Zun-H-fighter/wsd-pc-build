@@ -20,7 +20,7 @@
 
 | 단계 | 커밋 | 작성한 파일·기능 | 확인 명령·결과 |
 |---|---|---|---|
-| P0 | | | |
+| P0 | (커밋 후 기입) | package.json·의존성(express5, mysql2, jsonwebtoken, bcryptjs), docker-compose.yml(db), docker-compose.dev.yml, .env.example, SPEC §14 환경변수 전달 문구 | `docker compose up -d db` → healthy, 앱 계정으로 mysql 접속 OK(8.4.13), root로 pcbuild_test 생성 확인 |
 | P1 | | | |
 | P2 | | | |
 | P3 | | | |

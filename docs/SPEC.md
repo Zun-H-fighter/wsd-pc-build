@@ -403,6 +403,8 @@ P4의 F10·F15(실패 주입)는 **트랜잭션으로 감싸기 전에 한 번 �
   - `db`: `mysql:8.4`, 환경변수 `MYSQL_ROOT_PASSWORD/MYSQL_DATABASE/MYSQL_USER/MYSQL_PASSWORD`, 볼륨 `db-data:/var/lib/mysql`, healthcheck `mysqladmin ping`. **외부 포트 공개 안 함** (로컬 개발용 오버라이드 파일에서만 `127.0.0.1:3307:3306`).
   - `app`: 멀티 스테이지(1단계 client 빌드, 2단계 `npm ci --omit=dev`), `depends_on: db: condition: service_healthy`, `ports: "${HOST_PORT:-8080}:3000"`, `HOST=0.0.0.0`, `restart: unless-stopped`, non-root `USER node`.
   - app 시작 시 DB 연결 재시도(최대 30초) 후 ensureSchema → 비어 있으면 seed.
+  - 환경변수 전달: `db`는 `MYSQL_DATABASE=${DB_NAME}`, `MYSQL_USER=${DB_USER}`, `MYSQL_PASSWORD=${DB_PASSWORD}`, `MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}`로 `.env` 값을 받는다. `app`은 `environment`로 `DB_HOST=db`, `DB_PORT=3306`을 덮어쓴다 (`.env`의 로컬용 값과 무관하게 컨테이너 내부 주소 사용).
+  - 테스트 DB `pcbuild_test`는 compose가 만들지 않는다. 테스트 헬퍼가 root로 접속해 `CREATE DATABASE IF NOT EXISTS pcbuild_test`를 실행한다.
 - `.env.example` (값 비움, 설명 주석): `SEED_PASSWORD`, `JWT_SECRET`(32자↑), `DB_HOST/DB_PORT/DB_USER/DB_PASSWORD/DB_NAME`, `MYSQL_ROOT_PASSWORD`, `HOST_PORT`, `REQUIRED_APPROVALS`, `POWER_OTHER_W`, `POWER_MARGIN_PCT`, `TEST_DATABASE_URL`.
 - README 필수 항목(과제 요구): 서비스 소개, 사용 기술, 설치·실행(로컬/Docker), 환경변수 표, DB 초기화·예시 데이터, 테스트 실행 방법, 주요 API 표, 폴더 구조. 배포 주소·테스트 계정 비밀번호는 쓰지 않는다 (LMS 제출).
 - JCloud VM이 메모리 1GB 이하면 MySQL에 `--innodb-buffer-pool-size=128M` 같은 축소 옵션을 compose `command`에 둔다.
